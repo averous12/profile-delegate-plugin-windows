@@ -1,6 +1,14 @@
 """Strictly read-only rendering of sanitized Profile Delegate run artifacts."""
 from __future__ import annotations
 
+# Windows POSIX shims must install before any Unix-only import.
+try:
+    from . import posix_compat as _posix_compat  # noqa: F401
+    from .posix_compat import TTY_SUPPORTED
+except ImportError:
+    import posix_compat as _posix_compat  # type: ignore[no-redef]  # noqa: F401
+    from posix_compat import TTY_SUPPORTED  # type: ignore[no-redef]
+
 import json
 import os
 import re

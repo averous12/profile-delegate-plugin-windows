@@ -1,6 +1,12 @@
 """Profile Delegate 🤝 Hermes plugin. Registers bounded cross-profile delegation tools."""
 from __future__ import annotations
 
+# Install POSIX-compat shims (Windows) before anything imports termios/tty/fcntl.
+try:  # package import path
+    from . import posix_compat as _posix_compat  # noqa: F401
+except ImportError:  # direct plugin import / pytest
+    import posix_compat as _posix_compat  # type: ignore[no-redef]  # noqa: F401
+
 import json
 import os
 import sys
@@ -346,11 +352,7 @@ def _install_tool_preview_patch() -> None:
 
 
 def register(ctx: Any) -> None:
-    try:
-        from .cli import profile_delegate_cli, register_cli
-    except ImportError:
-        from cli import profile_delegate_cli, register_cli
-
+    from .cli import profile_delegate_cli, register_cli
     _install_tool_preview_patch()
     ctx.register_cli_command(
         name="profile-delegate",

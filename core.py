@@ -46,6 +46,11 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
+try:
+    from . import posix_compat as _posix_compat  # noqa: F401  (Windows shims first)
+except ImportError:
+    import posix_compat as _posix_compat  # type: ignore[no-redef]  # noqa: F401
+
 try:  # Unix-only; Hermes currently targets Linux/macOS/WSL for this plugin.
     import fcntl
 except Exception:  # pragma: no cover - Windows fallback is conservative.

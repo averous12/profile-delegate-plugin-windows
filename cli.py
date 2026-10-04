@@ -1,6 +1,12 @@
 """Argparse registration and exit-code dispatch for the Profile Delegate spectator."""
 from __future__ import annotations
 
+# Install POSIX-compat shims (Windows) before importing plugin modules that touch termios/tty/fcntl.
+try:
+    from . import posix_compat as _posix_compat  # noqa: F401
+except ImportError:
+    import posix_compat as _posix_compat  # type: ignore[no-redef]  # noqa: F401
+
 import argparse
 import json
 import os
