@@ -457,7 +457,13 @@ def watch_run(
     """Follow sanitized artifacts without opening transport, control, or writable files."""
     out = stdout or sys.stdout
     interval = min(5.0, max(0.05, float(poll_interval)))
-    tty_mode = output_mode == "tty" or (output_mode == "auto" and bool(getattr(out, "isatty", lambda: False)()))
+    is_tty = bool(getattr(out, "isatty", lambda: False)())
+    if (output_mode == "tty" or (output_mode == "auto" and is_tty)) and not TTY_SUPPORTED:
+        # Windows select() cannot wait on console handles, so degrade honestly
+        # rather than raising from termios/tty shims.
+        tty_mode = False
+    else:
+        tty_mode = output_mode == "tty" or (output_mode == "auto" and is_tty)
     mode = "tty" if tty_mode else ("jsonl" if output_mode == "jsonl" else "plain")
     events_path = _artifact(run_dir, "events.jsonl")
     allow_message_text = _message_text_opt_in(run_dir)
