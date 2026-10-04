@@ -42,6 +42,20 @@ Example uses:
 - Model-facing read-only status/list with exact-origin checks; explicit reconciliation is operator CLI only. No prune tool is registered.
 - Read-only terminal spectator: `hermes profile-delegate watch <task_id>` and bounded `inspect --json`.
 
+## Windows Support (experimental)
+
+The plugin now loads and runs on Windows via a `posix_compat` shim that provides the Unix-only APIs it depends on (`termios`, `tty`, `fcntl.flock`, `os.getuid`, `os.fchmod`, `os.O_NOFOLLOW`).
+
+On Windows, the following guarantees are intentionally reduced:
+
+- **Ownership checks:** `os.getuid()` returns 0, matching `st_uid` from Windows `stat()`. The self-consistency check still passes, but it no longer proves the current user owns the file.
+- **Permissions:** `os.fchmod()` is a no-op; NTFS ACLs are not enforced by Unix mode bits.
+- **Symlink hardening:** `os.O_NOFOLLOW` is 0, so symlink attacks at open() time are not blocked.
+- **File locking:** `fcntl.flock()` is emulated with `msvcrt.locking` advisory byte-range locks, not POSIX process-group locks.
+- **Interactive TTY spectator:** not available on Windows. `--output-mode tty` degrades to plain streaming.
+
+If you need full security guarantees, run the plugin under WSL2 instead.
+
 ## What this is not
 
 - Not a security sandbox. Profiles isolate context/state, not operating-system permissions.
