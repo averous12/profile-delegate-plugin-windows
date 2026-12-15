@@ -29,9 +29,11 @@ more true, not less.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import sys
 import types
+from typing import Any
 
 IS_WINDOWS = os.name == "nt"
 
@@ -93,23 +95,44 @@ def _build_fcntl() -> types.ModuleType:
     module.LOCK_UN = 8  # type: ignore[attr-defined]
     module.LOCK_NB = 4  # type: ignore[attr-defined]
 
-    def flock(fd: int, operation: int) -> None:
+    def _as_fd(fd: Any) -> int:
+        """Coerce to an int fd.
+
+        POSIX ``fcntl.flock`` accepts EITHER an int fd OR any object with
+        ``.fileno()``. Hermes' own core passes an open file object
+        (``cron/scheduler.py: fcntl.flock(lock_fd, ...)``), so accepting only
+        ints made every cron tick die with
+        ``TypeError: '_io.TextIOWrapper' object cannot be interpreted as an integer``.
+        Mirror the real signature.
+        """
+        if isinstance(fd, int):
+            return fd
+        fileno = getattr(fd, "fileno", None)
+        if callable(fileno):
+            return int(fileno())
+        raise TypeError(f"flock() argument must be an int or an object with fileno(), not {type(fd).__name__}")
+
+    def flock(fd: Any, operation: int) -> None:
         import msvcrt
         import time as _time
 
         try:
+            handle = _as_fd(fd)
+        except (ValueError, OSError):
+            # A closed file object: nothing to lock, and POSIX would EBADF.
+            raise OSError("flock on a closed file") from None
+
+        try:
             if operation & module.LOCK_UN:  # type: ignore[attr-defined]
-                os.lseek(fd, 0, os.SEEK_SET)
-                try:
-                    msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
-                except OSError:
-                    pass
+                with contextlib.suppress(OSError):
+                    os.lseek(handle, 0, os.SEEK_SET)
+                    msvcrt.locking(handle, msvcrt.LK_UNLCK, 1)
                 return
             nonblocking = bool(operation & module.LOCK_NB)  # type: ignore[attr-defined]
             while True:
                 try:
-                    os.lseek(fd, 0, os.SEEK_SET)
-                    msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                    os.lseek(handle, 0, os.SEEK_SET)
+                    msvcrt.locking(handle, msvcrt.LK_NBLCK, 1)
                     return
                 except OSError:
                     if nonblocking:
@@ -118,7 +141,16 @@ def _build_fcntl() -> types.ModuleType:
         except ImportError:  # pragma: no cover - msvcrt always present on nt
             return
 
+    def _unavailable(name: str):
+        def _raise(*_args, **_kwargs):
+            raise OSError(f"fcntl.{name} is not implemented by the Windows compatibility shim")
+        return _raise
+
     module.flock = flock  # type: ignore[attr-defined]
+    # Present-but-honest: callers that probe for these get a clear OSError
+    # instead of an AttributeError that looks like a broken install.
+    for _name in ("fcntl", "ioctl", "lockf"):
+        setattr(module, _name, _unavailable(_name))
     return module
 
 
